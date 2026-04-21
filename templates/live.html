@@ -1,0 +1,735 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Nishabd — Neon Live Mode + Voice Bubble</title>
+
+<!-- MediaPipe -->
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils/drawing_utils.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js"></script>
+
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700;800&display=swap');
+
+:root {
+  --bg-color: #050507;
+  --glass-bg: rgba(15, 15, 22, 0.65);
+  --glass-border: rgba(255, 255, 255, 0.08);
+  --accent: #f82068; /* Neon Pink */
+  --accent2: #4318ff; /* Neon Purple/Blue */
+  --accent-gradient: linear-gradient(135deg, var(--accent), var(--accent2));
+  --text-main: #ffffff;
+  --text-muted: #94a3b8;
+  --radius: 20px;
+  --shadow-neon: 0 0 25px rgba(67, 24, 255, 0.3), 0 0 50px rgba(248, 32, 104, 0.2);
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  background-color: var(--bg-color);
+  background-image: 
+    radial-gradient(circle at 15% 50%, rgba(67, 24, 255, 0.12), transparent 30%),
+    radial-gradient(circle at 85% 30%, rgba(248, 32, 104, 0.12), transparent 30%);
+  background-attachment: fixed;
+  color: var(--text-main);
+  font-family: 'Poppins', system-ui, -apple-system, sans-serif;
+  min-height: 100vh;
+}
+
+header {
+  background: rgba(5, 5, 7, 0.8);
+  backdrop-filter: blur(24px);
+  -webkit-backdrop-filter: blur(24px);
+  border-bottom: 1px solid var(--glass-border);
+  padding: 20px 40px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  position: sticky;
+  top: 0;
+  z-index: 100;
+  box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+}
+
+header > div:first-child {
+  font-size: 24px;
+  font-weight: 800;
+  background: var(--accent-gradient);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  letter-spacing: -0.5px;
+}
+
+header > div:last-child {
+  font-size: 13px !important;
+  color: var(--text-muted);
+  font-weight: 600;
+  letter-spacing: 1.5px;
+  text-transform: uppercase;
+  opacity: 1 !important;
+}
+
+.container {
+  max-width: 1300px;
+  margin: 40px auto;
+  padding: 0 24px;
+  display: grid;
+  grid-template-columns: 1fr 380px;
+  gap: 30px;
+}
+
+/* Base Card Style */
+.card {
+  background: var(--glass-bg);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius);
+  padding: 24px;
+  box-shadow: 0 20px 40px rgba(0,0,0,0.4), inset 0 1px 0 rgba(255,255,255,0.05);
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  transition: transform 0.3s ease, box-shadow 0.3s ease;
+}
+
+.card:hover {
+  transform: translateY(-4px);
+  box-shadow: 0 25px 50px rgba(0,0,0,0.5), inset 0 1px 0 rgba(255,255,255,0.08);
+}
+
+.video-wrap {
+  position: relative;
+  border-radius: 16px;
+  overflow: hidden;
+  background: #000;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  box-shadow: inset 0 0 40px rgba(0,0,0,0.8);
+  transition: all 0.4s ease;
+}
+
+.video-wrap.glow {
+  box-shadow: var(--shadow-neon);
+  border-color: rgba(248, 32, 104, 0.4);
+}
+
+video {
+  width: 100%;
+  height: auto;
+  display: block;
+  transform: scaleX(-1);
+  object-fit: cover;
+}
+
+canvas {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.status-bar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  background: rgba(0, 0, 0, 0.25);
+  padding: 18px 24px;
+  border-radius: 16px;
+  border: 1px solid rgba(255,255,255,0.04);
+}
+
+.big-gesture {
+  display: flex;
+  flex-direction: column;
+}
+
+.label {
+  font-size: 11px;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 1.5px;
+  font-weight: 600;
+  margin-bottom: 6px;
+}
+
+#gesture {
+  font-size: 26px;
+  font-weight: 800;
+  color: var(--text-main);
+  text-shadow: 0 0 15px rgba(255, 255, 255, 0.2);
+}
+
+.sentence {
+  padding: 24px;
+  border-radius: 16px;
+  background: rgba(67, 24, 255, 0.08);
+  border: 1px solid rgba(67, 24, 255, 0.15);
+  font-size: 24px;
+  font-weight: 600;
+  color: var(--text-main);
+  min-height: 85px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  box-shadow: inset 0 0 30px rgba(0,0,0,0.2);
+  letter-spacing: -0.5px;
+}
+
+.controls {
+  display: flex;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+
+button {
+  border: 0;
+  border-radius: 14px;
+  padding: 14px 22px;
+  font-weight: 600;
+  font-size: 15px;
+  cursor: pointer;
+  transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+  font-family: inherit;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+
+button.btn {
+  background: var(--accent-gradient);
+  color: white;
+  flex: 1.5;
+  box-shadow: 0 8px 20px rgba(248, 32, 104, 0.25);
+}
+
+button.btn:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 12px 25px rgba(248, 32, 104, 0.4);
+  filter: brightness(1.1);
+}
+
+button.btn:active {
+  transform: translateY(1px);
+}
+
+button.ghost {
+  background: rgba(255,255,255,0.03);
+  color: var(--text-main);
+  border: 1px solid rgba(255,255,255,0.08);
+  flex: 1;
+}
+
+button.ghost:hover {
+  background: rgba(255,255,255,0.08);
+  border-color: rgba(255,255,255,0.2);
+  transform: translateY(-3px);
+}
+
+select {
+  background: rgba(0,0,0,0.4);
+  color: var(--text-main);
+  border-radius: 12px;
+  padding: 12px 18px;
+  border: 1px solid rgba(255,255,255,0.08);
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 500;
+  outline: none;
+  cursor: pointer;
+  transition: all 0.2s;
+  appearance: none;
+  /* Custom arrow for select */
+  background-image: url("data:image/svg+xml;charset=US-ASCII,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%22292.4%22%20height%3D%22292.4%22%3E%3Cpath%20fill%3D%22%23ffffff%22%20d%3D%22M287%2069.4a17.6%2017.6%200%200%200-13-5.4H18.4c-5%200-9.3%201.8-12.9%205.4A17.6%2017.6%200%200%200%200%2082.2c0%205%201.8%209.3%205.4%2012.9l128%20127.9c3.6%203.6%207.8%205.4%2012.8%205.4s9.2-1.8%2012.8-5.4L287%2095c3.5-3.5%205.4-7.8%205.4-12.8%200-5-1.9-9.2-5.5-12.8z%22%2F%3E%3C%2Fsvg%3E");
+  background-repeat: no-repeat, repeat;
+  background-position: right 16px top 50%, 0 0;
+  background-size: 10px auto, 100%;
+  padding-right: 40px;
+}
+
+select:focus, select:hover {
+  border-color: var(--accent2);
+  background-color: rgba(0,0,0,0.6);
+}
+
+select option {
+  background: var(--bg-color);
+  color: var(--text-main);
+}
+
+/* Sidebar Styles */
+.side .card {
+  height: 100%;
+  justify-content: flex-start;
+  padding: 24px 20px;
+}
+
+h3 {
+  color: var(--text-main);
+  font-size: 18px;
+  font-weight: 700;
+  margin: 0 0 16px 0 !important;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+h3::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: linear-gradient(90deg, rgba(255,255,255,0.1), transparent);
+}
+
+.transcript {
+  flex: 1;
+  max-height: 480px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding-right: 8px;
+}
+
+/* Custom Scrollbar for Transcript */
+.transcript::-webkit-scrollbar {
+  width: 6px;
+}
+.transcript::-webkit-scrollbar-track {
+  background: rgba(0,0,0,0.1);
+  border-radius: 10px;
+}
+.transcript::-webkit-scrollbar-thumb {
+  background: rgba(255,255,255,0.1);
+  border-radius: 10px;
+}
+.transcript::-webkit-scrollbar-thumb:hover {
+  background: rgba(255,255,255,0.2);
+}
+
+.transcript-entry {
+  background: rgba(0, 0, 0, 0.25);
+  padding: 16px;
+  border-radius: 14px;
+  border-left: 4px solid var(--accent2);
+  transition: all 0.2s ease;
+  line-height: 1.5;
+  font-size: 14px;
+}
+
+.transcript-entry:hover {
+  transform: translateX(4px);
+  background: rgba(0, 0, 0, 0.4);
+  border-left-color: var(--accent);
+}
+
+.transcript-entry b {
+  color: var(--accent2);
+  font-size: 15px;
+  font-weight: 700;
+  display: inline-block;
+  margin-bottom: 4px;
+}
+
+.transcript-entry .small {
+  margin-top: 10px;
+  font-size: 11px;
+  color: var(--text-muted);
+  font-weight: 500;
+  letter-spacing: 0.5px;
+}
+
+.cal {
+  margin-top: 20px !important;
+  background: rgba(0,0,0,0.25);
+  padding: 20px;
+  border-radius: 16px;
+  border: 1px solid rgba(255,255,255,0.04);
+}
+
+/* Voice Bubble Styling */
+#voiceBubble {
+  position: fixed;
+  right: 32px;
+  top: 100px;
+  z-index: 9999;
+  width: 380px;
+  background: rgba(15, 15, 22, 0.85);
+  backdrop-filter: blur(24px);
+  -webkit-backdrop-filter: blur(24px);
+  border: 1px solid rgba(67, 24, 255, 0.3);
+  color: var(--text-main);
+  padding: 20px;
+  border-radius: 20px;
+  box-shadow: 0 20px 50px rgba(0,0,0,0.5), 0 0 40px rgba(67, 24, 255, 0.2);
+  transform-origin: top right;
+  transform: translateY(-20px) scale(0.95);
+  opacity: 0;
+  pointer-events: none;
+  display: flex;
+  gap: 16px;
+  align-items: flex-start;
+  transition: all 0.5s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+#voiceBubble.show {
+  opacity: 1;
+  transform: translateY(0) scale(1);
+  pointer-events: auto;
+}
+
+#voiceBubble .icon {
+  width: 48px;
+  height: 48px;
+  border-radius: 14px;
+  background: var(--accent-gradient);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 22px;
+  box-shadow: 0 10px 20px rgba(248, 32, 104, 0.3);
+  flex-shrink: 0;
+}
+
+#voiceBubble .content {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+
+#voiceBubble .content .title {
+  font-size: 11px;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 1.5px;
+  margin-bottom: 6px;
+  font-weight: 700;
+}
+
+#voiceBubble .content .txt {
+  font-size: 16px;
+  font-weight: 500;
+  line-height: 1.4;
+  color: #fff;
+}
+
+#voiceBubble .close {
+  background: rgba(255,255,255,0.05);
+  border: none;
+  color: var(--text-muted);
+  font-size: 16px;
+  cursor: pointer;
+  padding: 0;
+  border-radius: 50%;
+  width: 28px;
+  height: 28px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: all 0.2s;
+  flex-shrink: 0;
+}
+
+#voiceBubble .close:hover {
+  background: rgba(255,255,255,0.1);
+  color: #fff;
+  transform: rotate(90deg);
+}
+
+#voiceBubble .wave {
+  height: 3px;
+  border-radius: 4px;
+  margin-top: 14px;
+  background: var(--accent-gradient);
+  width: 30%;
+  animation: pulseWidth 2s infinite ease-in-out;
+}
+
+@keyframes pulseWidth {
+  0% { width: 30%; opacity: 0.5; box-shadow: none; }
+  50% { width: 90%; opacity: 1; box-shadow: 0 0 12px var(--accent); }
+  100% { width: 30%; opacity: 0.5; box-shadow: none; }
+}
+
+@media (max-width: 1024px) {
+  .container {
+    grid-template-columns: 1fr;
+    padding: 0 16px;
+  }
+  .side .card {
+    height: auto;
+  }
+  .transcript {
+    max-height: 400px;
+  }
+}
+@media (max-width: 600px) {
+  #voiceBubble {
+    width: calc(100% - 32px);
+    right: 16px;
+    left: 16px;
+    top: 90px;
+    transform-origin: top center;
+  }
+  header {
+    padding: 16px 20px;
+  }
+  .controls {
+    flex-direction: column;
+  }
+  button {
+    width: 100%;
+  }
+}
+</style>
+</head>
+<body>
+<header>
+  <div>🌙 Nishabd — Neon Live Mode</div>
+  <div style="font-size:13px;opacity:0.9">AI Sign Language Interpreter</div>
+</header>
+
+<main class="container">
+  <!-- Left -->
+  <section class="card">
+    <div class="video-wrap" id="videoCard">
+      <video id="video" autoplay muted playsinline></video>
+      <canvas id="overlay"></canvas>
+    </div>
+
+    <div class="status-bar">
+      <div class="big-gesture">
+        <div class="label">Gesture</div>
+        <div id="gesture">—</div>
+      </div>
+
+      <div>
+        <div class="label">Language</div>
+        <select id="langSel">
+          <option value="en-IN">English</option>
+          <option value="hi-IN">Hindi</option>
+          <option value="gu-IN">Gujarati</option>
+          <option value="ta-IN">Tamil</option>
+          <option value="te-IN">Telugu</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="sentence" id="sentence">—</div>
+
+    <div class="controls">
+      <button class="btn" id="speakBtn">🔊 Speak</button>
+      <button class="ghost" id="calBtn">⚙️ Calibrate</button>
+      <button class="ghost" id="clearBtn">🧹 Clear</button>
+    </div>
+  </section>
+
+  <!-- Right -->
+  <aside class="side">
+    <div class="card">
+      <h3 style="color:var(--accent2);margin:0 0 6px 0">📜 Transcript</h3>
+      <div class="transcript" id="transcript"></div>
+
+      <div class="cal">
+        <div style="font-weight:600;color:var(--accent2);margin-bottom:6px">Calibration</div>
+        <div class="small">Hold your hand steady during calibration.</div>
+        <div style="margin-top:10px;display:flex;gap:8px">
+          <button class="btn" id="startCal">Start</button>
+          <button class="ghost" id="downloadBtn">⬇️ Log</button>
+        </div>
+        <div id="calStatus" class="small" style="margin-top:8px;color:var(--accent2)"></div>
+      </div>
+    </div>
+  </aside>
+</main>
+
+<!-- VOICE BUBBLE (hidden by default) -->
+<div id="voiceBubble" aria-live="polite" role="status" hidden>
+  <div class="icon">🔊</div>
+  <div class="content">
+    <div class="title">Nishabd says</div>
+    <div class="txt" id="bubbleText">...</div>
+    <div class="wave"></div>
+  </div>
+  <button class="close" id="bubbleClose">✕</button>
+</div>
+
+<script>
+/* ---------- Core UI + detection logic (Neon) ---------- */
+const video = document.getElementById('video'), canvas = document.getElementById('overlay'), ctx = canvas.getContext('2d');
+const gestureEl = document.getElementById('gesture'), sentenceEl = document.getElementById('sentence');
+const langSel = document.getElementById('langSel'), speakBtn = document.getElementById('speakBtn');
+const startCal = document.getElementById('startCal'), calStatus = document.getElementById('calStatus');
+const transcriptDiv = document.getElementById('transcript'), clearBtn = document.getElementById('clearBtn');
+const downloadBtn = document.getElementById('downloadBtn'), videoCard = document.getElementById('videoCard');
+
+/* Voice bubble elements */
+const voiceBubble = document.getElementById('voiceBubble');
+const bubbleText = document.getElementById('bubbleText');
+const bubbleClose = document.getElementById('bubbleClose');
+
+let transcript = [], lastLandmarks = null;
+
+/* gesture map */
+const phraseMap = {
+  "Thumbs Up":"Thank you very much.",
+  "Open Palm":"Please stop.",
+  "Fist":"I need help.",
+  "Victory":"Yes, I agree.",
+  "Pointing":"Please look here.",
+  "I Love You":"I love you.",
+  "Hand":"Hello!",
+  "No hand detected":""
+};
+
+function isExt(lm,t,p){ return lm[t].y < lm[p].y - 0.02; }
+function classify(lm){
+  if(!lm) return "No hand detected";
+  const thumb = isExt(lm,4,2), index = isExt(lm,8,6), middle = isExt(lm,12,10), ring = isExt(lm,16,14), pinky = isExt(lm,20,18);
+  const ext = [thumb,index,middle,ring,pinky].filter(Boolean).length;
+  if(thumb && index && pinky && !middle && !ring) return "I Love You";
+  if(index && !middle && !ring && !pinky) return "Pointing";
+  if(thumb && !index && !middle && !ring && !pinky && lm[4].y < lm[8].y) return "Thumbs Up";
+  if(ext >= 4) return "Open Palm";
+  if(ext === 0) return "Fist";
+  if(index && middle && !ring && !pinky) return "Victory";
+  return "Hand";
+}
+
+/* transcript utilities */
+function pushTrans(g, s, l){ transcript.unshift({time: new Date().toLocaleTimeString(), gesture: g, sentence: s, lang: l}); renderTrans(); localStorage.setItem('nishabd_transcript', JSON.stringify(transcript.slice(0,200))); }
+function renderTrans(){ transcriptDiv.innerHTML = ''; transcript.forEach(t => { const d = document.createElement('div'); d.className = 'transcript-entry'; d.innerHTML = `<b>${t.gesture}</b> — ${t.sentence}<div class="small">${t.time} | ${t.lang}</div>`; transcriptDiv.appendChild(d); }); }
+(function init(){ try { const saved = JSON.parse(localStorage.getItem('nishabd_transcript')||'[]'); transcript = saved.concat(transcript).slice(0,200); renderTrans(); } catch(e){} })();
+
+/* ---------- Voice bubble helpers ---------- */
+let bubbleTimeout = null;
+function showBubble(text){
+  if(!text) return;
+  bubbleText.textContent = text;
+  voiceBubble.hidden = false;
+  // add class to animate
+  voiceBubble.classList.remove('show');
+  // small delay to restart animation
+  setTimeout(()=> voiceBubble.classList.add('show'), 10);
+  // clear existing timeout
+  if(bubbleTimeout) clearTimeout(bubbleTimeout);
+  bubbleTimeout = setTimeout(hideBubble, 4500);
+}
+function hideBubble(){
+  voiceBubble.classList.remove('show');
+  // hide after transition
+  setTimeout(()=> { voiceBubble.hidden = true; bubbleText.textContent = ''; }, 320);
+}
+bubbleClose.onclick = hideBubble;
+
+/* ---------- TTS via backend (/speak) ---------- */
+async function speakViaServer(text){
+  if(!text) return;
+  const lang = langSel.value;
+  try {
+    const res = await fetch('/speak', {
+      method: 'POST',
+      headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({text, lang})
+    });
+    const j = await res.json();
+    if(j.url){
+      // show bubble immediately with text (so user sees it while audio loads)
+      showBubble(text);
+      const audio = new Audio(j.url);
+      audio.onended = () => { /* optionally hide bubble when audio ends */ };
+      audio.onerror = (e) => { console.error('Audio play error', e); };
+      audio.play().catch(e => console.warn('Playback blocked:', e));
+    } else {
+      console.warn('TTS error', j);
+    }
+  } catch(err) {
+    console.error('Speak failed', err);
+  }
+}
+
+/* UI buttons */
+speakBtn.onclick = () => { const s = sentenceEl.textContent || ''; if(!s) return; speakViaServer(s); pushTrans(gestureEl.textContent, s, langSel.value); };
+clearBtn.onclick = () => { transcript = []; renderTrans(); localStorage.removeItem('nishabd_transcript'); };
+downloadBtn.onclick = () => {
+  let csv = 'time,gesture,sentence,lang\n';
+  for(const r of transcript) csv += `"${r.time}","${r.gesture.replace(/"/g,'""')}","${r.sentence.replace(/"/g,'""')}","${r.lang}"\n`;
+  const blob = new Blob([csv], {type:'text/csv'}); const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'nishabd_log.csv'; a.click();
+};
+
+/* Calibration (simple) */
+startCal.onclick = async () => {
+  calStatus.textContent = 'Calibrating — hold your hand steady...';
+  let sums = {span:0,height:0,count:0};
+  for(let i=0;i<16;i++){
+    await new Promise(r => setTimeout(r,120));
+    if(lastLandmarks){
+      const span = Math.max(lastLandmarks[8].x,lastLandmarks[12].x,lastLandmarks[16].x,lastLandmarks[20].x)
+                - Math.min(lastLandmarks[8].x,lastLandmarks[12].x,lastLandmarks[16].x,lastLandmarks[20].x);
+      const height = Math.max(...lastLandmarks.map(p=>p.y)) - Math.min(...lastLandmarks.map(p=>p.y));
+      sums.span += span; sums.height += height; sums.count++;
+    }
+  }
+  if(sums.count>0){ calStatus.textContent = 'Calibration saved ✅'; setTimeout(()=> calStatus.textContent = '', 2200); } else { calStatus.textContent = 'No hand captured — try again'; }
+};
+
+/* ---------- MediaPipe setup ---------- */
+const hands = new Hands({ locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${file}` });
+hands.setOptions({ maxNumHands: 1, modelComplexity: 1, minDetectionConfidence: 0.6, minTrackingConfidence: 0.6 });
+hands.onResults(onResults);
+
+const cam = new Camera(video, { onFrame: async () => await hands.send({ image: video }), width: 640, height: 480 });
+cam.start().catch(e => alert('Camera error: ' + e.message));
+
+/* Voting smoothing */
+let voteBuf = [];
+function pushVote(label){
+  voteBuf.push({label, t: Date.now()});
+  if(voteBuf.length > 8) voteBuf.shift();
+}
+function getVote(){
+  const counts = {};
+  for(const v of voteBuf) counts[v.label] = (counts[v.label]||0) + 1;
+  let best = null;
+  for(const k in counts) if(!best || counts[k] > best.count) best = {label:k, count:counts[k]};
+  if(!best || best.count < 2) return 'Detecting...';
+  return best.label;
+}
+
+/* onResults handler */
+function onResults(results){
+  canvas.width = video.videoWidth; canvas.height = video.videoHeight;
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+  if(!results.multiHandLandmarks || results.multiHandLandmarks.length === 0){
+    pushVote('No hand detected'); const v = getVote(); gestureEl.textContent = v; sentenceEl.textContent = ''; videoCard.classList.remove('glow'); return;
+  }
+  for(let i=0;i<results.multiHandLandmarks.length;i++){
+    drawConnectors(ctx, results.multiHandLandmarks[i], HAND_CONNECTIONS, { color: '#00c6ff', lineWidth: 4 });
+    drawLandmarks(ctx, results.multiHandLandmarks[i], { color: '#7f5af0', lineWidth: 2 });
+  }
+  const lm = results.multiHandLandmarks[0];
+  lastLandmarks = lm;
+  const label = classify(lm);
+  pushVote(label);
+  const voted = getVote();
+  gestureEl.textContent = voted;
+  const sentence = phraseMap[voted] || '';
+  sentenceEl.textContent = sentence;
+  videoCard.classList.add('glow');
+
+  // Optional auto-speak (commented out by default). If you want auto-speak, uncomment:
+  // if(sentence && sentence !== lastAutoSpoken){ speakViaServer(sentence); pushTrans(voted, sentence, langSel.value); lastAutoSpoken = sentence; }
+}
+
+/* end */
+</script>
+</body>
+</html>

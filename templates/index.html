@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Nishabd – Hand Gesture App</title>
+  <style>
+    body {
+      background: linear-gradient(135deg, #e0f7fa, #fce4ec);
+      font-family: "Poppins", sans-serif;
+      text-align: center;
+      padding: 40px;
+    }
+    h1 { color: #00796b; }
+    input[type="file"] {
+      background: #00796b;
+      color: #fff;
+      padding: 10px;
+      border-radius: 8px;
+      cursor: pointer;
+      border: none;
+      transition: 0.3s;
+    }
+    input[type="file"]:hover {
+      background: #004d40;
+    }
+    button {
+      margin-top: 20px;
+      background: #d81b60;
+      color: white;
+      padding: 10px 20px;
+      border: none;
+      border-radius: 8px;
+      cursor: pointer;
+      transition: 0.3s;
+    }
+    button:hover {
+      background: #ad1457;
+    }
+    .result {
+      margin-top: 30px;
+      font-size: 22px;
+      color: #333;
+      font-weight: 500;
+    }
+  </style>
+</head>
+<body>
+  <h1>🖐️ Nishabd – Hand Gesture Recognition</h1>
+  <form action="/detect" method="POST" enctype="multipart/form-data">
+    <input type="file" name="photo" accept="image/*" required>
+    <br><br>
+    <button type="submit">Detect Gesture</button>
+  </form>
+
+  {% if result %}
+  <div class="result">
+    <h2>Detected Gesture:</h2>
+    <p>{{ result }}</p>
+    {% if audio_file %}
+      <audio controls autoplay>
+        <source src="{{ audio_file }}" type="audio/mpeg" />
+      </audio>
+    {% endif %}
+  </div>
+  {% endif %}
+</body>
+</html>
